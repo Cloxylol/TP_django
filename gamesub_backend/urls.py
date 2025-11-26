@@ -15,8 +15,10 @@ Including another URLconf
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 from django.contrib import admin
-from django.urls import path
+from django.urls import path, include  # <--- N'oublie pas d'importer include
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+    # C'est cette ligne qui redirige tout ce qui commence par 'api/' vers ton app games
+    path('api/', include('games.urls')), 
 ]
