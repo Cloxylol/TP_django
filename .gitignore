@@ -1,0 +1,49 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+*.egg-info/
+.eggs/
+
+# ---- Environnement virtuel ----
+venv/
+env/
+.venv/
+
+# ---- Django ----
+# Fichiers générés automatiquement
+db.sqlite3
+media/
+staticfiles/
+static/
+
+# ---- Logs ----
+*.log
+
+# ---- OS ----
+.DS_Store
+Thumbs.db
+
+# ---- IDE / Editeurs ----
+.vscode/
+.idea/
+*.iml
+
+# ---- Env variables ----
+.env
+*.env
+.env.local
+
+# ---- Tests ----
+.coverage
+htmlcov/
+
+# ---- Pip ----
+pip-log.txt
+pip-wheel-metadata/
+
+# ---- MySQL dumps (si tu en fais) ----
+*.sql
+*.sql.gz
