@@ -1,11 +1,11 @@
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
-from .steam_services import resolve_steam_id, get_user_games
+from .steam_services import resolve_steam_id, get_user_games, search_steam_store, search_steam_advanced
 from .serializers import GameSerializer
 from django.db.models import Q
 from .models import Game
-
+from .utils import GameRecommender
 
 class ImportSteamView(APIView):
     def post(self, request):
@@ -27,11 +27,41 @@ class ImportSteamView(APIView):
                 "detail": "Impossible de lire la bibliothèque. Passez votre profil en public."
             }, status=403)
 
-        # 3. Succès
+        # 3. Sauvegarder les jeux en base
+        recommender = GameRecommender()
+        saved_count = 0
+        
+        # On limite à 20 jeux pour l'exemple et la performance
+        for game_data in games[:20]:
+            appid = game_data.get('appid')
+            name = game_data.get('name')
+            
+            if not appid or not name:
+                continue
+                
+            # Image URL (Header Steam)
+            image_url = f"https://cdn.cloudflare.steamstatic.com/steam/apps/{appid}/header.jpg"
+            
+            # Création ou mise à jour
+            game, created = Game.objects.get_or_create(
+                steam_id=appid,
+                defaults={
+                    'name': name,
+                    'image_url': image_url,
+                    'rating': 0, # Pas de note dans cet endpoint
+                    'genres': '' # Pas de genre dans cet endpoint
+                }
+            )
+            
+            # Génération de l'embedding (même si le jeu existait, on le met à jour au cas où)
+            recommender.index_game(game)
+            saved_count += 1
+
         return Response({
             "steam_id": steam_id,
-            "game_count": len(games),
-            "top_games": games[:5]  # On montre les 5 premiers pour tester
+            "games_found": len(games),
+            "games_imported": saved_count,
+            "top_games": games[:5]
         })
         
         
@@ -82,9 +112,6 @@ class GameSearchView(APIView):
         })
         
         
-# games/views.py
-from .steam_services import search_steam_store # Importe la nouvelle fonction
-
 class SteamDirectSearchView(APIView):
     """
     Relais direct vers Steam : Frontend -> Django -> Steam -> Frontend
@@ -105,8 +132,6 @@ class SteamDirectSearchView(APIView):
         })
         
         
-from .steam_services import search_steam_advanced # Importez la nouvelle fonction
-
 class SteamAdvancedSearchView(APIView):
     """
     Endpoint puissant pour l'IA.
@@ -141,4 +166,24 @@ class SteamAdvancedSearchView(APIView):
             },
             "count": len(results),
             "results": results
+        })
+
+class SemanticSearchView(APIView):
+    """
+    Recherche sémantique utilisant les embeddings.
+    URL: /api/search-semantic/?q=jeu relaxant avec des chats
+    """
+    def get(self, request):
+        query = request.GET.get('q')
+        if not query:
+            return Response({"error": "Paramètre 'q' requis"}, status=400)
+
+        recommender = GameRecommender()
+        results = recommender.search(query, limit=20)
+        
+        serializer = GameSerializer(results, many=True)
+        return Response({
+            "query": query,
+            "count": len(results),
+            "results": serializer.data
         })

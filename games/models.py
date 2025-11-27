@@ -1,5 +1,6 @@
 from django.db import models
 from django.conf import settings
+from pgvector.django import VectorField
 
 class Game(models.Model):
     # Les informations de base du jeu
@@ -12,6 +13,9 @@ class Game(models.Model):
     
     # Optionnel : Image pour l'affichage
     image_url = models.URLField(blank=True, null=True)
+
+    # Embedding pour la recherche vectorielle (384 dimensions pour allMiniLM-L6-v2)
+    embedding = VectorField(dimensions=384, null=True, blank=True)
 
     def __str__(self):
         return self.name
