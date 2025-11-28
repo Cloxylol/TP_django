@@ -1,68 +1,107 @@
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
-from .steam_services import resolve_steam_id, get_user_games, search_steam_store, search_steam_advanced
+from .steam_services import resolve_steam_id, get_user_games, search_steam_store, search_steam_advanced, get_game_details
 from .serializers import GameSerializer
 from django.db.models import Q
 from .models import Game
 from .utils import GameRecommender
+import traceback
 
 class ImportSteamView(APIView):
     def post(self, request):
-        user_input = request.data.get('steam_input')
-        
-        if not user_input:
-            return Response({"error": "Pseudo ou ID requis"}, status=400)
-
-        # 1. Trouver l'ID
-        steam_id = resolve_steam_id(user_input)
-        if not steam_id:
-            return Response({"error": "Utilisateur introuvable"}, status=404)
-
-        # 2. Récupérer les jeux
-        games = get_user_games(steam_id)
-        if games is None:
-            return Response({
-                "error": "Profil privé",
-                "detail": "Impossible de lire la bibliothèque. Passez votre profil en public."
-            }, status=403)
-
-        # 3. Sauvegarder les jeux en base
-        recommender = GameRecommender()
-        saved_count = 0
-        
-        # On limite à 20 jeux pour l'exemple et la performance
-        for game_data in games[:20]:
-            appid = game_data.get('appid')
-            name = game_data.get('name')
+        try:
+            user_input = request.data.get('steam_input')
             
-            if not appid or not name:
-                continue
+            if not user_input:
+                return Response({"error": "Pseudo ou ID requis"}, status=400)
+
+            # 1. Trouver l'ID
+            steam_id = resolve_steam_id(user_input)
+            if not steam_id:
+                return Response({"error": "Utilisateur introuvable"}, status=404)
+
+            # 2. Récupérer les jeux
+            games = get_user_games(steam_id)
+            if games is None:
+                return Response({
+                    "error": "Profil privé",
+                    "detail": "Impossible de lire la bibliothèque. Passez votre profil en public."
+                }, status=403)
+
+            # 3. Sauvegarder les jeux en base
+            recommender = GameRecommender()
+            saved_count = 0
+            
+            # On limite à 20 jeux pour l'exemple et la performance
+            for game_data in games[:20]:
+                appid = game_data.get('appid')
+                name = game_data.get('name')
                 
-            # Image URL (Header Steam)
-            image_url = f"https://cdn.cloudflare.steamstatic.com/steam/apps/{appid}/header.jpg"
-            
-            # Création ou mise à jour
-            game, created = Game.objects.get_or_create(
-                steam_id=appid,
-                defaults={
-                    'name': name,
-                    'image_url': image_url,
-                    'rating': 0, # Pas de note dans cet endpoint
-                    'genres': '' # Pas de genre dans cet endpoint
-                }
-            )
-            
-            # Génération de l'embedding (même si le jeu existait, on le met à jour au cas où)
-            recommender.index_game(game)
-            saved_count += 1
+                if not appid or not name:
+                    continue
+                    
+                # Image URL (Header Steam)
+                image_url = f"https://cdn.cloudflare.steamstatic.com/steam/apps/{appid}/header.jpg"
+                
+                # Récupération des détails (description, etc.)
+                details = get_game_details(appid)
+                short_description = ""
+                genres = ""
+                rating = 0
+                
+                if details:
+                    short_description = details.get('short_description', '')
+                    genres = details.get('genres', '')
+                    rating = details.get('rating', 0)
 
-        return Response({
-            "steam_id": steam_id,
-            "games_found": len(games),
-            "games_imported": saved_count,
-            "top_games": games[:5]
-        })
+                # Création ou mise à jour
+                game, created = Game.objects.get_or_create(
+                    steam_id=appid,
+                    defaults={
+                        'name': name,
+                        'image_url': image_url,
+                        'rating': rating,
+                        'genres': genres,
+                        'short_description': short_description
+                    }
+                )
+                
+                # Mise à jour systématique des données enrichies
+                if not created:
+                    changed = False
+                    if short_description and game.short_description != short_description:
+                        game.short_description = short_description
+                        changed = True
+                    
+                    if genres and game.genres != genres:
+                        game.genres = genres
+                        changed = True
+                        
+                    if rating > 0 and game.rating != rating:
+                        game.rating = rating
+                        changed = True
+                        
+                    if changed:
+                        game.save()
+                
+                # Génération de l'embedding
+                try:
+                    recommender.index_game(game)
+                except Exception as e:
+                    print(f"Error indexing game {game.name}: {e}")
+                    
+                saved_count += 1
+
+            return Response({
+                "steam_id": steam_id,
+                "games_found": len(games),
+                "games_imported": saved_count,
+                "top_games": games[:5]
+            })
+        except Exception as e:
+            traceback.print_exc()
+            return Response({"error": str(e), "traceback": traceback.format_exc()}, status=500)
         
         
 class GameSearchView(APIView):
@@ -179,7 +218,8 @@ class SemanticSearchView(APIView):
             return Response({"error": "Paramètre 'q' requis"}, status=400)
 
         recommender = GameRecommender()
-        results = recommender.search(query, limit=20)
+        threshold = float(request.GET.get('threshold', 1.20))
+        results = recommender.search(query, limit=20, threshold=threshold)
         
         serializer = GameSerializer(results, many=True)
         return Response({

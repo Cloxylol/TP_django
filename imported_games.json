@@ -1,0 +1,58 @@
+{
+    "steam_id": "76561198119303507",
+    "games_found": 199,
+    "games_imported": 20,
+    "top_games": [
+        {
+            "appid": 240,
+            "name": "Counter-Strike: Source",
+            "playtime_forever": 0,
+            "img_icon_url": "9052fa60c496a1c03383b27687ec50f4bf0f0e10",
+            "has_community_visible_stats": true,
+            "content_descriptorids": [
+                2,
+                5
+            ]
+        },
+        {
+            "appid": 550,
+            "name": "Left 4 Dead 2",
+            "playtime_forever": 0,
+            "img_icon_url": "7d5a243f9500d2f8467312822f8af2a2928777ed",
+            "has_community_visible_stats": true,
+            "content_descriptorids": [
+                2,
+                5
+            ]
+        },
+        {
+            "appid": 730,
+            "name": "Counter-Strike 2",
+            "playtime_forever": 0,
+            "img_icon_url": "8dbc71957312bbd3baea65848b545be9eae2a355",
+            "has_community_visible_stats": true,
+            "content_descriptorids": [
+                2,
+                5
+            ]
+        },
+        {
+            "appid": 4000,
+            "name": "Garry's Mod",
+            "playtime_forever": 0,
+            "img_icon_url": "4a6f25cfa2426445d0d9d6e233408de4d371ce8b",
+            "has_community_visible_stats": true
+        },
+        {
+            "appid": 35450,
+            "name": "Rising Storm/Red Orchestra 2 Multiplayer",
+            "playtime_forever": 0,
+            "img_icon_url": "d70423dddb3bb2a144e38ab9cc811e6fda1eb622",
+            "has_community_visible_stats": true,
+            "content_descriptorids": [
+                2,
+                5
+            ]
+        }
+    ]
+}

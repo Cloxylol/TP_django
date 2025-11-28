@@ -13,6 +13,7 @@ class Game(models.Model):
     
     # Optionnel : Image pour l'affichage
     image_url = models.URLField(blank=True, null=True)
+    short_description = models.TextField(blank=True, null=True)
 
     # Embedding pour la recherche vectorielle (384 dimensions pour allMiniLM-L6-v2)
     embedding = VectorField(dimensions=384, null=True, blank=True)

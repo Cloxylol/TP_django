@@ -43,9 +43,6 @@ def get_user_games(steam_id):
         
     return data['response']['games']
 
-
-# games/steam_services.py (ajoute ceci à la fin)
-
 def search_steam_store(query):
     """
     Cherche des jeux directement sur le magasin Steam.
@@ -125,3 +122,83 @@ def search_steam_advanced(term, max_price_eur=None, only_specials=False):
     except Exception as e:
         print(f"Erreur Advanced Search: {e}")
         return []
+
+def get_game_details(steam_id):
+    """
+    Récupère les détails d'un jeu (description, note, etc.) via l'API Steam Store.
+    """
+    url = "https://store.steampowered.com/api/appdetails"
+    params = {
+        'appids': steam_id,
+        'l': 'french' # Pour avoir la description en français
+    }
+    
+    try:
+        response = requests.get(url, params=params)
+        data = response.json()
+        
+        # Structure: {"appid": {"success": true, "data": {...}}}
+        if str(steam_id) in data and data[str(steam_id)]['success']:
+            game_data = data[str(steam_id)]['data']
+            
+            # Extraction de la note Metacritic (si dispo)
+            metacritic_score = 0
+            if 'metacritic' in game_data:
+                metacritic_score = game_data['metacritic'].get('score', 0)
+                
+            # On préfère 'about_the_game' qui est plus complet, sinon 'short_description'
+            raw_description = game_data.get('about_the_game', '') or game_data.get('short_description', '')
+            
+            # Nettoyage du HTML
+            from django.utils.html import strip_tags
+            clean_description = strip_tags(raw_description)
+
+            # Extraction des genres
+            genres_data = game_data.get('genres') or []
+            genres_list = [g['description'] for g in genres_data]
+            
+            # Extraction des catégories (ex: Multijoueur, Co-op)
+            categories_data = game_data.get('categories') or []
+            categories_list = [c['description'] for c in categories_data]
+            
+            # Liste des tags techniques à ignorer pour ne garder que le contenu pertinent
+            IGNORED_TAGS = {
+                "Steam Cloud", "Succès Steam", "Cartes à échanger Steam", "Workshop Steam",
+                "Compat. contrôleurs complète", "Compat. contrôleurs partielle",
+                "Remote Play sur téléphone", "Remote Play sur tablette", "Remote Play sur télévision",
+                "Partage familial", "Statistiques", "Classements Steam", "Sous-titres disponibles",
+                "Achats en jeu", "Antitriche Valve activée", "Éditeur de niveau inclus",
+                "Captions available", "Commentary available", "HDR available",
+                "Prise en charge des contrôleurs suivis", "VR prise en charge",
+                "JcJ en écran partagé", "Coop locale et écran partagé", "Écran partagé", # On garde juste "Coop" et "Multijoueur"
+                "Multijoueur multiplateforme", "Caméra et confort de vue", "Contrôle du volume différencié",
+                "Difficulté ajustable", "Sauvegarde à tout moment", "Son stéréo", "Options de sous-titres",
+                "Son multicanal", "Taille de texte ajustable", "Alternatives de couleurs",
+                "Option clavier uniquement", "Menus de jeu narrés", "Jouable sans saisie en temps imparti",
+                # Nouveaux filtres demandés
+                "Massivement multijoueur", "Accès anticipé", "Indépendant", "Remote Play Together",
+                "Timeline Steam", "Inclut le SDK Source", "Commentaires disponibles", "JcJ en LAN", "Coop en LAN"
+            }
+
+            # Filtrage des genres et catégories
+            final_tags = []
+            for tag in genres_list + categories_list:
+                if tag not in IGNORED_TAGS and tag not in final_tags:
+                    final_tags.append(tag)
+
+            full_genres = ", ".join(final_tags)
+            
+            # Truncate to 255 chars to avoid DataError in DB
+            if len(full_genres) > 255:
+                full_genres = full_genres[:255]
+
+            return {
+                "short_description": clean_description,
+                "rating": metacritic_score,
+                "genres": full_genres
+            }
+            
+    except Exception as e:
+        print(f"Erreur Get Details pour {steam_id}: {e}")
+        
+    return None
