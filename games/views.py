@@ -16,12 +16,10 @@ class ImportSteamView(APIView):
             if not user_input:
                 return Response({"error": "Pseudo ou ID requis"}, status=400)
 
-            # 1. Trouver l'ID
             steam_id = resolve_steam_id(user_input)
             if not steam_id:
                 return Response({"error": "Utilisateur introuvable"}, status=404)
 
-            # 2. Récupérer les jeux
             games = get_user_games(steam_id)
             if games is None:
                 return Response({
@@ -29,22 +27,18 @@ class ImportSteamView(APIView):
                     "detail": "Impossible de lire la bibliothèque. Passez votre profil en public."
                 }, status=403)
 
-            # 3. Sauvegarder les jeux en base
             recommender = GameRecommender()
             saved_count = 0
             
-            # On limite à 20 jeux pour l'exemple et la performance
-            for game_data in games[:20]:
+            for game_data in games[:100]:
                 appid = game_data.get('appid')
                 name = game_data.get('name')
                 
                 if not appid or not name:
                     continue
                     
-                # Image URL (Header Steam)
                 image_url = f"https://cdn.cloudflare.steamstatic.com/steam/apps/{appid}/header.jpg"
                 
-                # Récupération des détails (description, etc.)
                 details = get_game_details(appid)
                 short_description = ""
                 genres = ""
@@ -55,7 +49,6 @@ class ImportSteamView(APIView):
                     genres = details.get('genres', '')
                     rating = details.get('rating', 0)
 
-                # Création ou mise à jour
                 game, created = Game.objects.get_or_create(
                     steam_id=appid,
                     defaults={
@@ -67,7 +60,6 @@ class ImportSteamView(APIView):
                     }
                 )
                 
-                # Mise à jour systématique des données enrichies
                 if not created:
                     changed = False
                     if short_description and game.short_description != short_description:
@@ -85,7 +77,6 @@ class ImportSteamView(APIView):
                     if changed:
                         game.save()
                 
-                # Génération de l'embedding
                 try:
                     recommender.index_game(game)
                 except Exception as e:
@@ -110,34 +101,23 @@ class GameSearchView(APIView):
     URL: /api/games/search/?q=elden&genre=rpg&rating_min=80
     """
     def get(self, request):
-        # 1. Récupération des paramètres d'URL
-        query = request.GET.get('q', '')           # Recherche textuelle (nom)
-        genre = request.GET.get('genre', '')       # Filtre par genre
-        rating_min = request.GET.get('rating_min') # Note minimale (ex: 80)
+        query = request.GET.get('q', '')
+        genre = request.GET.get('genre', '')
+        rating_min = request.GET.get('rating_min')
         
-        # 2. On part de tous les jeux
         games = Game.objects.all()
 
-        # 3. Application des filtres dynamiques
         if query:
-            # Recherche insensible à la casse dans le nom
             games = games.filter(name__icontains=query)
         
         if genre:
-            # Recherche insensible à la casse dans les genres
-            # (Assure-toi que ton modèle a un champ 'genres' ou 'tags')
             games = games.filter(genres__icontains=genre)
 
         if rating_min:
-            # Filtre les jeux avec une note supérieure ou égale
-            # (Adapte 'rating' selon le nom de ton champ: 'metacritic', 'score', etc.)
             games = games.filter(rating__gte=rating_min)
 
-        # 4. Tri et Pagination (Optionnel mais recommandé)
-        # On garde les 20 meilleurs résultats pour ne pas surcharger
         games = games.order_by('-rating')[:50]
 
-        # 5. Sérialisation
         serializer = GameSerializer(games, many=True)
         
         return Response({
@@ -161,7 +141,6 @@ class SteamDirectSearchView(APIView):
         if not query:
             return Response({"error": "Paramètre 'q' manquant"}, status=400)
             
-        # Appel direct à Steam
         results = search_steam_store(query)
         
         return Response({
@@ -177,20 +156,16 @@ class SteamAdvancedSearchView(APIView):
     Exemple: /api/search-advanced/?q=Relaxing&max_price=15&sales_only=true
     """
     def get(self, request):
-        # 1. Le "Super Mot-Clé" (Généré par l'IA ou tapé par l'user)
         query = request.GET.get('q')
         
-        # 2. Les critères techniques
-        max_price = request.GET.get('max_price')  # ex: 20
-        sales_only = request.GET.get('sales_only') # ex: true
+        max_price = request.GET.get('max_price')
+        sales_only = request.GET.get('sales_only')
         
         if not query:
             return Response({"error": "L'IA doit fournir un terme de recherche ('q')"}, status=400)
 
-        # Conversion du booléen (car tout est string dans l'URL)
         is_sales_only = sales_only is not None and sales_only.lower() == 'true'
 
-        # Appel au service
         results = search_steam_advanced(
             term=query, 
             max_price_eur=max_price, 
